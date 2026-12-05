@@ -1,26 +1,49 @@
-import type { ReactNode } from 'react';
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import type { ReceiptStatus } from '../api/client';
+import { confidenceTier } from '../lib/confidence';
 
 export function Field({
   label,
   hint,
   lowConfidence,
+  error,
+  badge,
   children,
 }: {
   label: string;
   hint?: string;
   lowConfidence?: boolean;
+  error?: string;
+  badge?: ReactNode;
   children: ReactNode;
 }) {
+  const invalid = Boolean(error);
+  const content = invalid && isValidElement(children)
+    ? cloneElement(children as ReactElement<{ 'aria-invalid'?: boolean }>, { 'aria-invalid': true })
+    : children;
   return (
-    <label className={`field${lowConfidence ? ' field--low' : ''}`}>
+    <label className={`field${lowConfidence ? ' field--low' : ''}${invalid ? ' field--invalid' : ''}`}>
       <span className="field__label">
         {label}
         {lowConfidence && <span className="field__flag">check</span>}
+        {badge}
       </span>
-      {children}
+      {content}
       {hint && <span className="field__hint">{hint}</span>}
+      {error && <span className="field__error" role="alert">{error}</span>}
     </label>
+  );
+}
+
+export function ConfidenceBadge({ score }: { score: number | undefined }) {
+  const tier = confidenceTier(score);
+  if (!tier || score === undefined) return null;
+  const rounded = Math.round(score);
+  return (
+    <span className={`confidence-indicator confidence-indicator--${tier}`} title={`Textract confidence: ${rounded}%`}>
+      <span className="confidence-indicator__dot" aria-hidden="true" />
+      {rounded}%
+    </span>
   );
 }
 

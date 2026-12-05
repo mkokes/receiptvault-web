@@ -9,15 +9,17 @@ export function ReceiptCard({
   to,
   children,
   className,
+  linkState,
 }: {
   receipt: Receipt;
   to: string;
   children?: ReactNode;
   className?: string;
+  linkState?: unknown;
 }) {
   return (
     <div className={`card receipt-card${className ? ` ${className}` : ''}`}>
-      <Link to={to} className="receipt-card__main">
+        <Link to={to} state={linkState} className="receipt-card__main">
         <div className="receipt-card__top">
           <strong>{receipt.vendor || 'Unknown store'}</strong>
           <StatusPill status={receipt.status} />
