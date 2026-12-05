@@ -16,18 +16,29 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('This browser cannot process images.');
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
+  try {
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This browser cannot process images.');
+    context.drawImage(bitmap, 0, 0, width, height);
 
-  let quality = 0.82;
-  let blob: Blob | null = null;
-  while (quality >= 0.5) {
-    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-    if (blob && blob.size <= MAX_BYTES) break;
-    quality -= 0.1;
+    let quality = 0.82;
+    let blob: Blob | null = null;
+    while (quality >= 0.5) {
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= MAX_BYTES) break;
+      quality -= 0.1;
+    }
+    if (!blob || blob.size > MAX_BYTES) throw new Error('This photo is too large even after compression.');
+    return { blob, sizeBytes: blob.size };
+  } finally {
+    bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
   }
-  if (!blob || blob.size > MAX_BYTES) throw new Error('This photo is too large even after compression.');
-  return { blob, sizeBytes: blob.size };
+}
+
+export async function prepareImages(files: Blob[]): Promise<PreparedImage[]> {
+  const results: PreparedImage[] = [];
+  for (const file of files) results.push(await prepareImage(file));
+  return results;
 }

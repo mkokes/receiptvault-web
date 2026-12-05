@@ -4,12 +4,14 @@
 import { config, tokenEndpoint } from './config';
 
 const SESSION_KEY = 'rv.session';
+export const ME_CACHE_KEY = 'rv.me';
 const REFRESH_MARGIN_MS = 60_000;
 
 export class AuthError extends Error {
   constructor(
     message: string,
     readonly cause?: unknown,
+    readonly isNetworkError = false,
   ) {
     super(message);
     this.name = 'AuthError';
@@ -52,6 +54,7 @@ export function writeSession(tokens: Tokens): void {
 
 export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(ME_CACHE_KEY);
 }
 
 /** Display claims from the ID token. The API's /me is authoritative for the app. */
@@ -66,13 +69,13 @@ export function idClaims(): Record<string, unknown> {
   }
 }
 
-export async function getAccessToken(): Promise<string | null> {
+export async function getAccessToken(options: { forceRefresh?: boolean } = {}): Promise<string | null> {
   const session = readSession();
   if (!session) return null;
-  if (session.expiresAt - REFRESH_MARGIN_MS > Date.now()) return session.accessToken;
+  if (!options.forceRefresh && session.expiresAt - REFRESH_MARGIN_MS > Date.now()) return session.accessToken;
   if (!session.refreshToken) {
     clearSession();
-    return null;
+    throw new AuthError('Your session expired. Please sign in again.');
   }
 
   refreshing ??= refresh(session).finally(() => {
@@ -95,7 +98,7 @@ async function refresh(session: Tokens): Promise<string> {
       body,
     });
   } catch (cause) {
-    throw new AuthError('Could not refresh your session. Check your connection.', cause);
+    throw new AuthError('Could not refresh your session. Check your connection.', cause, true);
   }
   if (!response.ok) {
     clearSession();

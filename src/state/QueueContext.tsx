@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { listQueue, queueCount, type QueuedReceipt } from '../lib/queue';
+import { dequeue, listQueue, queueCount, updateQueued, type QueuedReceipt } from '../lib/queue';
 import { flushQueue, type FlushResult } from '../lib/uploader';
 
 interface QueueValue {
@@ -20,6 +20,8 @@ interface QueueValue {
   error: string | undefined;
   refresh: () => Promise<void>;
   flush: () => Promise<FlushResult>;
+  removeItem: (id: string) => Promise<void>;
+  retryItem: (id: string) => Promise<FlushResult>;
 }
 
 const emptyResult: FlushResult = { uploaded: [], failed: [] };
@@ -56,6 +58,24 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh]);
 
+  const removeItem = useCallback(async (id: string) => {
+    await dequeue(id);
+    await refresh();
+  }, [refresh]);
+
+  const retryItem = useCallback(async (id: string): Promise<FlushResult> => {
+    if (running.current || !navigator.onLine) return emptyResult;
+    const item = (await listQueue()).find((queued) => queued.id === id);
+    if (!item) {
+      await refresh();
+      return emptyResult;
+    }
+    const cleared = { ...item };
+    delete cleared.error;
+    await updateQueued(cleared);
+    return flush();
+  }, [flush, refresh]);
+
   useEffect(() => {
     void refresh();
     const onOnline = () => void flush();
@@ -74,8 +94,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   }, [flush, refresh]);
 
   const value = useMemo<QueueValue>(
-    () => ({ count, items, uploadedIds, busy, error, refresh, flush }),
-    [count, items, uploadedIds, busy, error, refresh, flush],
+    () => ({ count, items, uploadedIds, busy, error, refresh, flush, removeItem, retryItem }),
+    [count, items, uploadedIds, busy, error, refresh, flush, removeItem, retryItem],
   );
   return <QueueContext.Provider value={value}>{children}</QueueContext.Provider>;
 }
