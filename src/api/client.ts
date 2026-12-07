@@ -2,7 +2,7 @@
 // by `npm run generate:api`; keep that file in sync with the API contract.
 import type { components, operations } from './schema';
 import { config } from '../auth/config';
-import { AuthError, getAccessToken } from '../auth/session';
+import { AuthError, clearSession, getAccessToken } from '../auth/session';
 
 export type Receipt = components['schemas']['Receipt'];
 export type ReceiptDetail = components['schemas']['ReceiptDetail'];
@@ -35,14 +35,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.body) headers.set('Content-Type', 'application/json');
   headers.set('Authorization', `Bearer ${token}`);
 
-  let response: Response;
-  try {
-    response = await fetch(`${config.apiUrl}${path}`, { ...init, headers });
-  } catch (cause) {
-    throw new ApiError(0, 'network_error', 'Could not reach ReceiptVault. Check your connection.');
-  }
+  const fetchRequest = async (requestHeaders: Headers): Promise<Response> => {
+    try {
+      return await fetch(`${config.apiUrl}${path}`, { ...init, headers: requestHeaders });
+    } catch {
+      throw new ApiError(0, 'network_error', 'Could not reach ReceiptVault. Check your connection.');
+    }
+  };
+
+  let response = await fetchRequest(headers);
   if (response.status === 401) {
-    throw new AuthError('Your session expired. Please sign in again.');
+    const refreshedToken = await getAccessToken({ forceRefresh: true });
+    if (!refreshedToken) throw new AuthError('Please sign in again.');
+    headers.set('Authorization', `Bearer ${refreshedToken}`);
+    response = await fetchRequest(headers);
+    if (response.status === 401) {
+      clearSession();
+      throw new AuthError('Your session expired. Please sign in again.');
+    }
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as components['schemas']['Error'] | null;

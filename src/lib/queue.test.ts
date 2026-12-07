@@ -24,6 +24,10 @@ describe('offline queue', () => {
     await updateQueued({ ...item('b', 1), error: 'offline' });
     expect((await listQueue())[0]?.error).toBe('offline');
     expect((await listQueue())[0]?.pages[0]?.blob).toBeInstanceOf(Blob);
+    const recovered = { ...(await listQueue())[0]! };
+    delete recovered.error;
+    await updateQueued(recovered);
+    expect((await listQueue())[0]?.error).toBeUndefined();
 
     await dequeue('a');
     expect(await queueCount()).toBe(1);

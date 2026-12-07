@@ -1,4 +1,5 @@
 import { api, ApiError } from '../api/client';
+import { AuthError } from '../auth/session';
 import { dequeue, listQueue, updateQueued } from './queue';
 
 export interface FlushResult {
@@ -54,6 +55,16 @@ export async function flushQueue(): Promise<FlushResult> {
         error: error instanceof Error ? error.message : 'Upload failed',
       });
       result.failed.push(item.id);
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429
+      ) {
+        continue;
+      }
+      if (error instanceof AuthError) break;
       break; // try the remaining items on the next online/foreground event
     }
   }

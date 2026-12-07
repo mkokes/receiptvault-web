@@ -6,6 +6,7 @@ import { AuthError, clearSession, exchangeCode } from './session';
 
 const STATE_KEY = 'rv.oauth.state';
 const VERIFIER_KEY = 'rv.oauth.verifier';
+const PROVIDER_KEY = 'rv.oauth.provider';
 const SCOPES = 'openid email profile';
 
 export type Provider = 'COGNITO' | 'Google';
@@ -17,6 +18,7 @@ export async function beginSignIn(provider?: Provider): Promise<never> {
   const state = randomToken(24);
   sessionStorage.setItem(STATE_KEY, state);
   sessionStorage.setItem(VERIFIER_KEY, verifier);
+  sessionStorage.setItem(PROVIDER_KEY, provider ?? 'COGNITO');
 
   const url = new URL(`${authOrigin()}/oauth2/authorize`);
   url.searchParams.set('client_id', config.clientId);
@@ -50,6 +52,28 @@ export async function completeSignIn(): Promise<void> {
     throw new AuthError('Invalid sign-in response. Please try again.');
   }
   await exchangeCode(code, verifier);
+  sessionStorage.removeItem(PROVIDER_KEY);
+}
+
+export function rememberedProvider(): Provider | undefined {
+  const provider = sessionStorage.getItem(PROVIDER_KEY);
+  return provider === 'Google' || provider === 'COGNITO' ? provider : undefined;
+}
+
+export function isGoogleLinkError(
+  error: string | null | undefined,
+  description: string | null | undefined,
+  attemptedProvider: Provider | undefined,
+): boolean {
+  const message = `${error ?? ''} ${description ?? ''}`.toLowerCase();
+  return (
+    /already found|linked|presignup|google/.test(message) ||
+    (attemptedProvider === 'Google' && message.includes('invalid_request'))
+  );
+}
+
+export function googleLinkErrorMessage(): string {
+  return 'Your Google account has been linked to your ReceiptVault account. Please sign in with Google once more to continue.';
 }
 
 export function beginSignOut(): void {
